@@ -80,6 +80,7 @@
 
                 <EditText
                     android:layout_width="match_parent"
+                    android:id="@+id/etEmail"
                     android:layout_height="50dp"
                     android:background="@color/gray" />
             </androidx.cardview.widget.CardView>
@@ -102,6 +103,7 @@
                 <EditText
                     android:layout_width="match_parent"
                     android:layout_height="50dp"
+                    android:id="@+id/etPassword"
                     android:background="@color/gray" />
             </androidx.cardview.widget.CardView>
 
