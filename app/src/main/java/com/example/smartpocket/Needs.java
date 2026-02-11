@@ -28,7 +28,6 @@ public class Needs extends AppCompatActivity {
     double runningBalance = 0;
     GridLayout needsItemsGrid;
     String FETCH_URL = "http://10.0.2.2/smartpocket/getNeeds.php";
-    // Added Delete URL
     String DELETE_URL = "http://10.0.2.2/smartpocket/deleteTransaction.php";
 
     @Override
@@ -42,23 +41,41 @@ public class Needs extends AppCompatActivity {
         needsItemsGrid = findViewById(R.id.needsItemsGrid);
         finishBtn = findViewById(R.id.finishBtn);
 
-        addItem.setOnClickListener(v -> {
-            Intent intent = new Intent(Needs.this, AddItem.class);
-            intent.putExtra("category", "Needs");
-            startActivity(intent);
-        });
+        if (addItem != null) {
+            addItem.setOnClickListener(v -> {
+                Intent intent = new Intent(Needs.this, AddItem.class);
+                intent.putExtra("category", "Needs");
+                startActivity(intent);
+            });
+        }
 
-        finishBtn.setOnClickListener(v -> startActivity(new Intent(Needs.this, Wants.class)));
+        if (finishBtn != null) {
+            finishBtn.setOnClickListener(v -> startActivity(new Intent(Needs.this, Wants.class)));
+        }
+    }
+
+    private double parseCurrency(String val) {
+        if (val == null || val.isEmpty()) return 0.0;
+        try {
+            String clean = val.replaceAll("[^0-9.]", "");
+            return clean.isEmpty() ? 0.0 : Double.parseDouble(clean);
+        } catch (Exception e) {
+            return 0.0;
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        needsItemsGrid.removeAllViews();
+        if (needsItemsGrid != null) needsItemsGrid.removeAllViews();
+
         SharedPreferences prefs = getSharedPreferences("SmartPocketPrefs", MODE_PRIVATE);
-        double budget = Double.parseDouble(prefs.getString("needsAmnt", "0"));
-        needsAmount.setText(String.format("₱%,.2f", budget));
+        double budget = parseCurrency(prefs.getString("needsAmnt", "0"));
+
+        if (needsAmount != null) needsAmount.setText(String.format("₱%,.2f", budget));
         runningBalance = budget;
+        if (remainingMoney != null) remainingMoney.setText(String.format("₱%,.2f", runningBalance));
+
         fetchData();
     }
 
@@ -66,23 +83,25 @@ public class Needs extends AppCompatActivity {
         StringRequest request = new StringRequest(Request.Method.POST, FETCH_URL,
                 response -> {
                     try {
+                        if (response == null || response.equals("null")) return;
                         JSONArray array = new JSONArray(response);
-                        // Reset balance to the full budget before subtracting
+
                         SharedPreferences prefs = getSharedPreferences("SmartPocketPrefs", MODE_PRIVATE);
-                        double budget = Double.parseDouble(prefs.getString("needsAmnt", "0"));
+                        double budget = parseCurrency(prefs.getString("needsAmnt", "0"));
                         runningBalance = budget;
 
                         for (int i = 0; i < array.length(); i++) {
                             JSONObject obj = array.getJSONObject(i);
-                            String name = obj.getString("transaction_name");
-                            double amount = obj.getDouble("amount");
+                            String name = obj.optString("transaction_name", "");
+                            double amount = obj.optDouble("amount", 0.0);
                             runningBalance -= amount;
                             addItemToDisplay(name, amount);
                         }
-                        remainingMoney.setText(String.format("₱%,.2f", runningBalance));
 
-                        // --- ADD THIS LINE ---
-                        // Save the calculated remaining money so Home.java can find it
+                        if (remainingMoney != null) {
+                            remainingMoney.setText(String.format("₱%,.2f", runningBalance));
+                        }
+                        // Save as string to avoid type conflicts
                         prefs.edit().putString("needsRemaining", String.valueOf(runningBalance)).apply();
 
                     } catch (Exception e) { e.printStackTrace(); }
@@ -99,36 +118,8 @@ public class Needs extends AppCompatActivity {
         Volley.newRequestQueue(this).add(request);
     }
 
-    // Added Deletion Method
-    private void deleteEntry(String name) {
-        StringRequest request = new StringRequest(Request.Method.POST, DELETE_URL,
-                response -> {
-                    // Remove from local history tags
-                    SharedPreferences prefs = getSharedPreferences("SmartPocketPrefs", MODE_PRIVATE);
-                    String userID = prefs.getString("userID", "0");
-                    String historyKey = "itemHistory_Needs_" + userID;
-                    Set<String> tags = new HashSet<>(prefs.getStringSet(historyKey, new HashSet<>()));
-                    tags.remove(name);
-                    prefs.edit().putStringSet(historyKey, tags).apply();
-
-                    Toast.makeText(this, "Deleted: " + name, Toast.LENGTH_SHORT).show();
-                    onResume(); // Refresh the page
-                },
-                error -> Toast.makeText(this, "Delete Error", Toast.LENGTH_SHORT).show()) {
-            @Override
-            protected Map<String, String> getParams() {
-                Map<String, String> params = new HashMap<>();
-                SharedPreferences prefs = getSharedPreferences("SmartPocketPrefs", MODE_PRIVATE);
-                params.put("transaction_name", name);
-                params.put("userID", prefs.getString("userID", "0"));
-                params.put("table", "needs");
-                return params;
-            }
-        };
-        Volley.newRequestQueue(this).add(request);
-    }
-
     private void addItemToDisplay(String name, double amount) {
+        if (needsItemsGrid == null) return;
         CardView card = new CardView(this);
         GridLayout.LayoutParams params = new GridLayout.LayoutParams();
         params.width = GridLayout.LayoutParams.MATCH_PARENT;
@@ -146,20 +137,7 @@ public class Needs extends AppCompatActivity {
         text.setTextSize(18);
         text.setTypeface(null, Typeface.BOLD);
 
-        // Added Deletion "X" Button
-        TextView deleteBtn = new TextView(this);
-        deleteBtn.setText("X");
-        deleteBtn.setTextColor(Color.RED);
-        deleteBtn.setTextSize(20);
-        deleteBtn.setTypeface(null, Typeface.BOLD);
-        RelativeLayout.LayoutParams deleteParams = new RelativeLayout.LayoutParams(
-                RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
-        deleteParams.addRule(RelativeLayout.ALIGN_PARENT_END);
-        deleteBtn.setLayoutParams(deleteParams);
-        deleteBtn.setOnClickListener(v -> deleteEntry(name));
-
         inner.addView(text);
-        inner.addView(deleteBtn); // Add X to view
         card.addView(inner);
         needsItemsGrid.addView(card);
     }
